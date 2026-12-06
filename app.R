@@ -2,7 +2,7 @@ library(shiny)
 library(bslib)
 library(plotly)
 
-for (f in c("db", "descriptive", "distribution", "correlation", "hypothesis", "forecast"))
+for (f in c("db", "descriptive", "distribution", "correlation", "hypothesis", "forecast", "kewaspadaan"))
   source(file.path("R", paste0(f, ".R")))
 
 # ---------- Data dan konstanta ----------
@@ -23,17 +23,14 @@ pilihan_prediksi <- c("Nasional",
 CACHE_FILE <- "data/clean/cache_prediksi.rds"
 cache_prediksi <- if (file.exists(CACHE_FILE)) readRDS(CACHE_FILE) else list()
 
+# Kalender musim dan status kewaspadaan untuk semua wilayah (dihitung sekali saat aplikasi dibuka)
+BULAN_PERSIAPAN <- 2    # masa persiapan: 2 bulan sebelum musim tinggi
+AMBANG_MUSIM    <- 1.2  # bulan dengan indeks musiman >= 1,2 disebut musim tinggi
+kw_semua <- map(set_names(pilihan_prediksi),
+                \(w) tryCatch(kewaspadaan_wilayah(w, BULAN_PERSIAPAN, AMBANG_MUSIM), error = \(e) NULL))
+
 bln <- c("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
 fmt <- function(x) format(round(x), big.mark = ".", decimal.mark = ",")
-
-buang_belum_lengkap <- function(d) {
-  k <- hitung_buang_akhir(d$kasus)
-  if (k > 0) head(d, -k) else d
-}
-
-get_bersih <- function(w) {
-  get_deret_wilayah(w) |> buang_belum_lengkap() |> filter(!diinterpolasi)
-}
 
 aman <- function(expr) {
   tryCatch(expr, error = function(e) validate(paste("Tidak dapat dihitung:", conditionMessage(e))))
@@ -48,19 +45,30 @@ ui <- page_navbar(
 
   nav_panel("Beranda",
     card(
-      card_header("Aplikasi Analisis dan Prediksi Tren Kasus Demam Berdarah Dengue (DBD)"),
-      p("Aplikasi ini mengolah data historis kasus dengue di Indonesia (2015 sampai 2024) menjadi informasi
-         statistik yang mudah dipahami: pola kasus berdasarkan waktu dan wilayah, perbandingan antarprovinsi,
-         serta prediksi tren kasus untuk beberapa bulan ke depan."),
+      card_header("DengueLens: tahu kapan harus bersiap, sebelum kasus naik"),
+      p("DengueLens membantu petugas kesehatan masyarakat (dinas kesehatan, puskesmas, dan kader jumantik)
+         merencanakan pencegahan DBD lebih dini. Aplikasi ini membaca pola kasus DBD tahun-tahun sebelumnya
+         (2015 sampai 2024), lalu menerjemahkannya menjadi tiga jawaban praktis:")
+    ),
+    layout_columns(col_widths = c(4, 4, 4),
+      card(card_header("Kapan harus bersiap?"),
+           p("Kalender musim: bulan persiapan, bulan musim tinggi, dan masa aman untuk tiap provinsi.")),
+      card(card_header("Di mana prioritasnya?"),
+           p("Peringkat provinsi menurut fase musim dan status kasus terakhir.")),
+      card(card_header("Apa yang perlu dilakukan?"),
+           p("Daftar tindakan beserta waktunya, lengkap dengan alasan dari data."))
+    ),
+    card(
+      p(strong("Catatan penting:")),
       tags$ul(
-        tags$li("Dashboard: ringkasan kasus, grafik tren, dan pola musiman."),
-        tags$li("Analisis: statistik deskriptif, distribusi probabilitas, korelasi, dan uji hipotesis."),
-        tags$li("Prediksi: ramalan beberapa bulan ke depan beserta evaluasi kesalahan model."),
-        tags$li("Informasi Dataset: sumber, periode, dan keterbatasan data.")
+        tags$li("Rekomendasi berasal dari pola historis dan pedoman umum pengendalian DBD. DengueLens bukan sistem
+                 peringatan wabah resmi dan bukan alat diagnosis."),
+        tags$li("Data yang tersedia sampai 2024 dan berada di tingkat provinsi (belum ada data kabupaten/kota)."),
+        tags$li("Cocokkan tindakan dengan pedoman Kemenkes dan dinas kesehatan setempat.")
       ),
-      p(strong("Catatan:"), "Aplikasi ini bukan alat diagnosis dan bukan sistem peringatan wabah resmi.
-         Prediksi hanya menggambarkan kecenderungan statistik."),
-      actionButton("mulai", "Buka Dashboard", class = "btn-primary")
+      layout_columns(col_widths = c(6, 6),
+        actionButton("mulai", "Lihat Rencana Pencegahan", class = "btn-primary"),
+        actionButton("mulai2", "Buka Dashboard", class = "btn-outline-primary"))
     )
   ),
 
@@ -73,6 +81,50 @@ ui <- page_navbar(
       uiOutput("kartu"),
       card(card_header("Tren kasus bulanan"), plotlyOutput("tren")),
       card(card_header("Pola musiman: rata-rata kasus per bulan kalender"), plotlyOutput("musiman"))
+    )
+  ),
+
+  nav_panel("Rencana Pencegahan",
+    layout_sidebar(
+      sidebar = sidebar(
+        selectInput("wil_r", "Wilayah", pilihan_prediksi, selected = "Nasional"),
+        selectInput("bulan_r", "Bulan yang ingin dilihat", choices = setNames(1:12, NAMA_BULAN),
+                    selected = as.character(month(Sys.Date()))),
+        helpText("Bawaan: bulan saat ini. Ubah untuk merencanakan bulan lain.")
+      ),
+      uiOutput("headline_r"),
+      uiOutput("kartu_r"),
+      uiOutput("peringatan_data_r"),
+      card(card_header("Kalender musim DBD"),
+           plotlyOutput("kalender_r", height = 380),
+           p(em("Batang menunjukkan seberapa tinggi kasus pada bulan itu dibanding rata-rata satu tahun
+                 (1 = sama dengan rata-rata). Merah: musim tinggi. Oranye: masa persiapan. Hijau: di luar musim."))),
+      card(card_header("Yang perlu dilakukan"),
+           tableOutput("aksi_r"),
+           p(em("Usulan berdasarkan pola historis dan pedoman umum pengendalian DBD, bukan instruksi resmi.
+                 Cocokkan dengan pedoman Kemenkes dan dinas kesehatan setempat."))),
+      card(card_header("Prioritas provinsi pada bulan terpilih"),
+           tableOutput("prioritas_r"),
+           p(em("Diurutkan dari yang paling perlu perhatian. Status kasus mengikuti data terakhir tiap provinsi
+                 (lihat kolom Data terakhir), sedangkan fase mengikuti bulan yang dipilih."))),
+      accordion(open = FALSE,
+        accordion_panel("Lihat detail statistik",
+          tableOutput("detail_r"),
+          p(em("Indeks musiman = rata-rata dari (kasus bulan itu dibagi rata-rata kasus tahun itu) pada tahun yang
+                lengkap 12 bulan. Bulan dengan indeks 1,2 atau lebih disebut musim tinggi. Masa persiapan adalah
+                2 bulan sebelum musim tinggi mulai. Status kasus membandingkan bulan terakhir dengan bulan yang
+                sama di tahun-tahun sebelumnya: Siaga bila lebih tinggi dari 85% atau lebih bulan pembanding,
+                Waspada bila 50% atau lebih, selain itu Normal.")))
+      ),
+      card(card_header("Panduan untuk warga"),
+        tags$ul(
+          tags$li("Seminggu sekali: kuras bak mandi dan tempat penampungan air, tutup rapat tempat air,
+                   dan daur ulang atau singkirkan barang bekas yang bisa menampung air (3M)."),
+          tags$li("Tambahan (plus): pasang kasa jendela, pakai lotion antinyamuk, dan hindari menggantung pakaian di dalam rumah."),
+          tags$li("Bila demam tinggi mendadak, atau muncul tanda bahaya seperti nyeri perut hebat, muntah terus-menerus,
+                   perdarahan, atau sangat lemas, segera ke fasilitas kesehatan terdekat.")
+        ),
+        p(em("Informasi ini bukan diagnosis. Hubungi tenaga kesehatan untuk pemeriksaan.")))
     )
   ),
 
@@ -136,8 +188,8 @@ ui <- page_navbar(
       uiOutput("info_prediksi"),
       card(card_header("Data historis dan hasil prediksi"), plotOutput("plot_pred", height = 420)),
       layout_columns(col_widths = c(6, 6),
-         card(card_header("Estimasi (interval 80%)"), tableOutput("tab_ramalan")),
-         card(card_header("Evaluasi model (rolling-origin)"), tableOutput("tab_eval"))
+        card(card_header("Estimasi (interval 80%)"), tableOutput("tab_ramalan")),
+        card(card_header("Evaluasi model (rolling-origin)"), tableOutput("tab_eval"))
       ),
       p(em("Ramalan menggambarkan kecenderungan statistik, bukan kepastian jumlah kasus. Galat prediksi
             masih besar karena lonjakan kasus tidak selalu dapat diperkirakan dari pola historis.
@@ -166,7 +218,7 @@ ui <- page_navbar(
         tags$li("Tidak ada data tingkat kabupaten/kota."),
         tags$li("Februari 2016 dan September 2020 tidak tersedia untuk provinsi (diisi interpolasi linear untuk analisis deret waktu)."),
         tags$li("Data provinsi berakhir Juli 2024 (Papua dan Papua Barat lebih awal); data nasional berakhir Oktober 2024."),
-        tags$li("Bulan terakhir bisa belum lengkap karena keterlambatan pelaporan dan dikeluarkan otomatis dari analisis dan prediksi bila anjlok tidak wajar. Bulan hasil interpolasi hanya dipakai untuk prediksi, tidak dihitung dalam total dan statistik."),
+        tags$li("Bulan terakhir bisa belum lengkap karena keterlambatan pelaporan dan dikeluarkan otomatis dari analisis dan prediksi bila anjlok tidak wajar. Bulan hasil interpolasi hanya dipakai untuk prediksi dan kalender musim, tidak dihitung dalam total dan statistik."),
         tags$li("Empat provinsi Papua hasil pemekaran hampir seluruhnya bernilai nol (belum ada pelaporan sendiri)."),
         tags$li("Kasus yang dilaporkan tidak menggambarkan seluruh infeksi sebenarnya, dan definisi kasus bisa berbeda antarwilayah.")
       )
@@ -177,7 +229,8 @@ ui <- page_navbar(
 # ---------- Server ----------
 server <- function(input, output, session) {
 
-  observeEvent(input$mulai, nav_select("nav", "Dashboard"))
+  observeEvent(input$mulai,  nav_select("nav", "Rencana Pencegahan"))
+  observeEvent(input$mulai2, nav_select("nav", "Dashboard"))
 
   # ----- Dashboard -----
   d_dash <- reactive({
@@ -187,10 +240,8 @@ server <- function(input, output, session) {
   output$kartu <- renderUI({
     d <- d_dash(); req(nrow(d) > 0)
     x <- d$kasus
-    k <- hitung_buang_akhir(x)
-    xl <- if (k > 0) head(x, -k) else x
-    chg <- perubahan_terakhir(xl)
-    bln_akhir <- format(d$tanggal[length(xl)], "%Y-%m")
+    chg <- perubahan_terakhir(x)
+    bln_akhir <- format(d$tanggal[length(x)], "%Y-%m")
     top <- kasus_prov |>
       filter(tahun >= input$thn[1], tahun <= input$thn[2]) |>
       group_by(provinsi) |> summarise(t = sum(kasus), .groups = "drop") |>
@@ -222,6 +273,107 @@ server <- function(input, output, session) {
       layout(xaxis = list(title = "Bulan"), yaxis = list(title = "Rata-rata kasus"))
   })
 
+  # ----- Rencana Pencegahan -----
+  kw <- reactive({
+    k <- kw_semua[[input$wil_r]]
+    validate(need(!is.null(k), "Data wilayah ini belum cukup untuk membuat kalender musim."))
+    k
+  })
+  bln_r <- reactive(as.integer(input$bulan_r))
+
+  output$headline_r <- renderUI({
+    k <- kw(); b <- bln_r(); f <- k$indeks$fase[b]; m <- k$musim
+    teks <- if (is.null(m) || is.na(f)) {
+      "Pola musim yang jelas belum terlihat pada data wilayah ini."
+    } else {
+      nxt <- mulai_berikutnya(m, b)
+      ps  <- awal_persiapan(nxt, m$bulan_persiapan)
+      switch(f,
+        "Musim tinggi" = paste0(NAMA_BULAN[b], " biasanya termasuk musim tinggi kasus DBD (", m$rentang,
+                                "). Pertahankan PSN dan perkuat pemantauan kasus."),
+        "Persiapan"    = paste0("Saatnya bersiap. Musim tinggi biasanya mulai ", NAMA_BULAN[nxt],
+                                " (", (nxt - b) %% 12, " bulan lagi). Lakukan persiapan sekarang."),
+        paste0(NAMA_BULAN[b], " masih di luar musim tinggi. Mulai bersiap pada ", NAMA_BULAN[ps],
+               " (", (ps - b) %% 12, " bulan lagi).")
+      )
+    }
+    card(class = "border-primary", p(class = "fs-5 mb-0", strong(teks)))
+  })
+
+  output$kartu_r <- renderUI({
+    k <- kw(); b <- bln_r(); f <- k$indeks$fase[b]; st <- k$status; m <- k$musim
+    tema_f <- c("Musim tinggi" = "danger", "Persiapan" = "warning", "Di luar musim" = "success")[f]
+    tema_f <- if (is.na(tema_f)) "secondary" else unname(tema_f)
+    status_txt <- st$status %||% "Belum cukup data"
+    tema_s <- c("Siaga" = "danger", "Waspada" = "warning", "Normal" = "success")[status_txt]
+    tema_s <- if (is.na(tema_s)) "secondary" else unname(tema_s)
+
+    sub_status <- if (is.null(st)) "-" else paste0(
+      NAMA_BULAN[month(st$tanggal)], " ", year(st$tanggal), ": ", fmt(st$kasus), " kasus",
+      if (st$arah %in% c("naik", "turun", "stabil")) paste0(" (", st$arah, " dibanding bulan lalu)") else "")
+
+    mulai_val <- "-"; mulai_sub <- ""
+    if (!is.null(m) && !is.na(f)) {
+      nxt <- mulai_berikutnya(m, b)
+      ps  <- awal_persiapan(nxt, m$bulan_persiapan)
+      mulai_val <- switch(f, "Persiapan" = "Sekarang", "Musim tinggi" = "Sedang berlangsung", NAMA_BULAN[ps])
+      mulai_sub <- paste0("Musim tinggi biasanya mulai ", NAMA_BULAN[nxt])
+    }
+
+    layout_columns(fill = FALSE,
+      value_box(paste("Fase bulan", NAMA_BULAN[b]), if (is.na(f)) "-" else f,
+                p("menurut pola tahun-tahun sebelumnya"), theme = tema_f),
+      value_box("Status kasus terakhir", status_txt, p(sub_status), p(keterangan_status(status_txt)), theme = tema_s),
+      value_box("Mulai bersiap", mulai_val, p(mulai_sub), theme = "info")
+    )
+  })
+
+  output$peringatan_data_r <- renderUI({
+    st <- kw()$status; req(st)
+    usia <- as.integer(interval(floor_date(st$tanggal, "month"), floor_date(Sys.Date(), "month")) %/% months(1))
+    if (usia > 3) {
+      div(class = "alert alert-warning",
+          strong("Perhatikan umur data. "),
+          paste0("Data kasus terakhir yang tersedia adalah ", NAMA_BULAN[month(st$tanggal)], " ", year(st$tanggal),
+                 " (", usia, " bulan lalu). Status kasus mencerminkan periode itu, bukan kondisi hari ini. ",
+                 "Fase musim tetap berlaku untuk bulan yang dipilih karena berasal dari pola tahunan."))
+    }
+  })
+
+  output$kalender_r <- renderPlotly({
+    k <- kw()
+    cols <- c("Musim tinggi" = "#E74C3C", "Persiapan" = "#F39C12", "Di luar musim" = "#18BC9C")
+    idx <- k$indeks |>
+      mutate(nama = factor(NAMA_BULAN[bulan], levels = NAMA_BULAN),
+             fase = factor(fase, levels = names(cols)),
+             teks = paste0(NAMA_BULAN[bulan], ": ", format(round(indeks, 2), decimal.mark = ","),
+                           " kali rata-rata tahunan"))
+    plot_ly(idx, x = ~nama, y = ~indeks, color = ~fase, colors = cols, type = "bar",
+            text = ~teks, hoverinfo = "text") |>
+      layout(xaxis = list(title = "", categoryorder = "array", categoryarray = NAMA_BULAN),
+             yaxis = list(title = "Indeks musiman (1 = rata-rata tahunan)"),
+             shapes = list(list(type = "line", xref = "paper", x0 = 0, x1 = 1,
+                                y0 = k$ambang, y1 = k$ambang, line = list(dash = "dash", color = "grey"))),
+             legend = list(orientation = "h", y = -0.15))
+  })
+
+  output$aksi_r <- renderTable({
+    k <- kw(); b <- bln_r()
+    rekomendasi(k$indeks$fase[b], k$status, k$musim, b, k$r_lag)
+  }, striped = TRUE, width = "100%")
+
+  output$prioritas_r <- renderTable({
+    tabel_prioritas(kw_semua, bln_r())
+  }, striped = TRUE, width = "100%")
+
+  output$detail_r <- renderTable({
+    kw()$indeks |>
+      transmute(Bulan = NAMA_BULAN[bulan],
+                `Indeks musiman` = format(round(indeks, 2), decimal.mark = ","),
+                `Rata-rata kasus` = format(round(rata_kasus), big.mark = ".", decimal.mark = ",", trim = TRUE),
+                Fase = fase)
+  }, striped = TRUE)
+
   # ----- Analisis -----
   d2 <- reactive({
     get_bersih(input$wil2) |> filter(tahun >= input$thn2[1], tahun <= input$thn2[2])
@@ -233,10 +385,10 @@ server <- function(input, output, session) {
         mutate(across(everything(), as.numeric)) |>
         pivot_longer(everything(), names_to = "Ukuran", values_to = "Nilai") |>
         mutate(Ukuran = recode(Ukuran, n = "Jumlah bulan", total = "Total kasus",
-                               rata2 = "Rata-rata", median = "Median", modus = "Modus",
-                               minimum = "Minimum", maksimum = "Maksimum", varians = "Varians",
-                               sd = "Standar deviasi", kv_persen = "Koefisien variasi (%)",
-                               indeks_dispersi = "Indeks dispersi"),
+                 rata2 = "Rata-rata", median = "Median", modus = "Modus",
+                 minimum = "Minimum", maksimum = "Maksimum", varians = "Varians",
+                 sd = "Standar deviasi", kv_persen = "Koefisien variasi (%)",
+                 indeks_dispersi = "Indeks dispersi"),
                Nilai = format(round(Nilai, 2), big.mark = ".", decimal.mark = ",", trim = TRUE))
     })
   })
@@ -253,7 +405,8 @@ server <- function(input, output, session) {
       uji_dispersi_poisson(d2()$kasus) |>
         transmute(n, rata2 = round(rata2, 1), varians = round(varians, 1),
                   indeks_dispersi = round(indeks_dispersi, 1),
-                  p_value = ifelse(p_value < 2.2e-16, "< 2.2e-16", format(p_value, digits = 3, scientific = TRUE)))
+                  p_value = ifelse(p_value < 2.2e-16, "< 2.2e-16",
+                                   format(p_value, digits = 3, scientific = TRUE)))
     })
   })
   output$disp_ket <- renderText({ aman(uji_dispersi_poisson(d2()$kasus)$kesimpulan) })
@@ -337,7 +490,8 @@ server <- function(input, output, session) {
 
   output$info_prediksi <- renderUI({
     r <- hasil_h()
-    card(p(strong("Wilayah: "), isolate(input$wil3), " | ", strong("Model terpilih: "), r$metode_terbaik,
+    card(fill = FALSE,
+         p(strong("Wilayah: "), isolate(input$wil3), " | ", strong("Model terpilih: "), r$metode_terbaik,
            " | ", strong("Mode hitung: "), r$mode,
            " | ", strong("Bulan terakhir dibuang: "), r$buang_akhir,
            " | ", strong("Data terakhir: "), format(max(r$data$tanggal), "%Y-%m")))
