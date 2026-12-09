@@ -216,7 +216,8 @@ tema_app <- bs_theme(
 
 ui <- page_navbar(
   title = tags$span(class = "d-flex align-items-center gap-2",
-                    span(class = "brand-logo", icon("bug")), "DengueLens",
+                    tags$img(src = "logo.png", alt = "Logo DengueLens", height = 40, style = "display:block;"),
+                    "DengueLens",
                     span(class = "brand-tahun", "2015–2024")),
   window_title = "DengueLens",
   id = "nav",
@@ -225,7 +226,8 @@ ui <- page_navbar(
   header = tags$head(
     tags$link(rel = "stylesheet",
               href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap"),
-    tags$link(rel = "stylesheet", href = "dengue.css")
+    tags$link(rel = "stylesheet", href = "dengue.css"),
+    tags$link(rel = "icon", type = "image/png", href = "favicon.png")
   ),
   nav_spacer(),
   
@@ -393,6 +395,14 @@ ui <- page_navbar(
                 ),
                 nav_panel("Pola lonjakan",
                           uiOutput("kes_dist"),
+                          panel("Kasus sebenarnya dibanding pola yang diharapkan",
+                                sub = "Batang biru: berapa bulan yang kasusnya berada pada rentang itu (kenyataan). Garis oranye: pola
+                       sering sepi, kadang melonjak (Binomial Negatif). Garis abu putus-putus: pola bila kasus muncul
+                       acak dan merata (Poisson).",
+                                plotlyOutput("plot_dist", height = 340),
+                                p(class = "catatan-kecil", "Makin dekat garis dengan batang, makin cocok polanya. Bila garis abu
+                   melesat keluar grafik di sekitar rata-rata, artinya Poisson menganggap hampir semua bulan
+                   kasusnya sama, padahal kenyataannya tersebar lebar.")),
                           accordion(open = FALSE,
                                     accordion_panel("Lihat detail statistik",
                                                     h5("Uji dispersi Poisson"), tableOutput("disp"), textOutput("disp_ket"),
@@ -402,6 +412,16 @@ ui <- page_navbar(
                 ),
                 nav_panel("Hubungan antarbulan",
                           uiOutput("kes_kor"),
+                          div(class = "grid-2",
+                              panel("Kasus bulan ini dibanding bulan lalu",
+                                    sub = "Tiap titik adalah satu bulan. Makin rapat titik ke garis oranye, makin kuat hubungannya.
+                         Titik di atas garis abu putus-putus berarti kasus naik dari bulan sebelumnya.",
+                                    plotlyOutput("plot_kor_lag", height = 340)),
+                              panel("Kasus dari waktu ke waktu",
+                                    sub = "Garis oranye putus-putus adalah kecenderungan lurus jangka panjang. Bila hampir datar,
+                         naik-turunnya mengikuti musim, bukan tren naik atau turun.",
+                                    plotlyOutput("plot_kor_waktu", height = 340))
+                          ),
                           accordion(open = FALSE,
                                     accordion_panel("Lihat detail statistik",
                                                     tableOutput("kor"),
@@ -508,6 +528,48 @@ ui <- page_navbar(
                         tags$li("Empat provinsi Papua hasil pemekaran hampir seluruhnya bernilai nol (belum ada pelaporan sendiri)."),
                         tags$li("Kasus yang dilaporkan tidak menggambarkan seluruh infeksi sebenarnya, dan definisi kasus bisa berbeda antarwilayah.")
                       ))
+            )
+  ),
+  
+  # ===== Tentang Pengembang =====
+  nav_panel("Tentang Pengembang",
+            div(class = "panel", style = "max-width: 900px; margin: 0 auto;",
+                div(style = "display:flex; align-items:center; gap:1rem; padding-bottom:1rem; border-bottom:1px solid var(--garis);",
+                    tags$img(src = "logo_besar.png", alt = "Logo DengueLens", height = 84, style = "display:block;"),
+                    div(
+                      h2(style = "margin:0; font-weight:700;", "DengueLens"),
+                      p(class = "catatan-kecil", style = "margin:.2rem 0 0;",
+                        "Aplikasi analisis dan prediksi tren kasus DBD untuk pencegahan dini • Dibangun dengan R Shiny")
+                    )
+                ),
+                
+                div(style = "padding:1rem 0; border-bottom:1px solid var(--garis);",
+                    h5(style = "margin-bottom:.8rem;", "Pengembang"),
+                    p(strong("Hanifi Raditya Nasution")),
+                    p(strong("Harits Nur Allam Muhammad")),
+                    p(strong("Muhammad Akmal Romdoni")),
+                    p("Program Studi Rekayasa Perangkat Lunak"),
+                    p(style = "margin-bottom:0;", "Kampus UPI di Cibiru, Universitas Pendidikan Indonesia")
+                ),
+                
+                div(style = "padding:1rem 0; border-bottom:1px solid var(--garis);",
+                    h5(style = "margin-bottom:.8rem;", "Dosen Pengembang"),
+                    p(style = "margin-bottom:0;", strong("Dr. Muh. Asriadi AM, M.Pd."))
+                ),
+                
+                div(style = "padding-top:1rem;",
+                    h5(style = "margin-bottom:.8rem;", "Ruang Lingkup"),
+                    p("Pola musiman dan kalender kewaspadaan DBD, status kasus terakhir, rekomendasi pencegahan (apa yang
+           dilakukan, kapan, dan dasar analisisnya), statistik deskriptif, distribusi probabilitas (Poisson dan
+           Binomial Negatif), korelasi, uji hipotesis, analisis deret waktu untuk perkiraan kasus, serta ekspor
+           hasil ke Excel (.xlsx)."),
+                    p(class = "catatan-kecil",
+                      "Sumber data: OpenDengue (WHO SEARO), 2015 sampai 2024, tingkat provinsi. Dikembangkan untuk mata kuliah
+           Probabilitas dan Statistika."),
+                    p(class = "catatan-kecil", style = "margin-top:.3rem;",
+                      "Rekomendasi berasal dari pola historis dan pedoman umum pengendalian DBD. Aplikasi ini bukan sistem
+           peringatan wabah resmi dan bukan pengganti informasi dari instansi kesehatan.")
+                )
             )
   )
 )
@@ -844,6 +906,50 @@ server <- function(input, output, session) {
     disp <- aman(uji_dispersi_poisson(d2()$kasus))
     kotak(jelaskan_distribusi(disp))
   })
+  
+  # Kenyataan (batang) vs pola Poisson dan Binomial Negatif (jumlah bulan yang diharapkan per rentang)
+  output$plot_dist <- renderPlotly({
+    x <- round(d2()$kasus); x <- x[!is.na(x)]
+    req(length(x) >= 10)
+    bd <- aman(bandingkan_distribusi(x))
+    h <- hist(x, plot = FALSE)
+    n <- length(x)
+    lam <- unname(bd$fit_pois$estimate["lambda"])
+    tab <- tibble(mid = h$mids, kiri = head(h$breaks, -1), kanan = h$breaks[-1], obs = h$counts) |>
+      mutate(pois = n * (ppois(kanan, lam) - ppois(kiri, lam)))
+    ada_nb <- !is.null(bd$fit_nb)
+    if (ada_nb) {
+      sz <- unname(bd$fit_nb$estimate["size"]); mu <- unname(bd$fit_nb$estimate["mu"])
+      tab <- tab |> mutate(nb = n * (pnbinom(kanan, size = sz, mu = mu) - pnbinom(kiri, size = sz, mu = mu)))
+    }
+    tab <- tab |>
+      mutate(t_obs = paste0(fmt(kiri), " sampai ", fmt(kanan), " kasus: ", obs, " bulan (kenyataan)"),
+             t_pois = paste0(fmt(kiri), " sampai ", fmt(kanan), " kasus: ", round(pois, 1), " bulan menurut Poisson"))
+    ymax <- max(tab$obs) * 1.5
+    
+    p <- plot_ly(tab, x = ~mid, y = ~obs, type = "bar", name = "Kenyataan",
+                 marker = list(color = "#3E6FA8"), text = ~t_obs, hoverinfo = "text")
+    p <- p |> add_trace(x = ~mid, y = ~pois, type = "scatter", mode = "lines+markers", name = "Poisson",
+                        line = list(color = "#6B7280", dash = "dash", width = 2),
+                        marker = list(color = "#6B7280", size = 6), text = ~t_pois, hoverinfo = "text")
+    if (ada_nb) {
+      tab <- tab |> mutate(t_nb = paste0(fmt(kiri), " sampai ", fmt(kanan), " kasus: ", round(nb, 1),
+                                         " bulan menurut Binomial Negatif"))
+      p <- p |> add_trace(data = tab, x = ~mid, y = ~nb, type = "scatter", mode = "lines+markers",
+                          name = "Binomial Negatif", line = list(color = "#FF7A00", width = 2.5),
+                          marker = list(color = "#FF7A00", size = 7), text = ~t_nb, hoverinfo = "text")
+    }
+    anotasi <- NULL
+    if (max(tab$pois) > ymax) {
+      anotasi <- list(list(x = tab$mid[which.max(tab$pois)], y = ymax, text = "Poisson: hampir semua bulan di sini",
+                           showarrow = TRUE, arrowhead = 2, ax = 90, ay = 25, font = list(size = 11, color = "#374151")))
+    }
+    p |> tema_plot() |>
+      layout(xaxis = list(title = "Kasus per bulan"),
+             yaxis = list(title = "Jumlah bulan", range = c(0, ymax)),
+             legend = list(orientation = "h", y = -0.2), annotations = anotasi, bargap = 0.05)
+  })
+  
   output$disp <- renderTable({
     aman({
       uji_dispersi_poisson(d2()$kasus) |>
@@ -864,6 +970,42 @@ server <- function(input, output, session) {
     d <- d2()
     kotak(aman(jelaskan_korelasi(d$kasus, d$tanggal)))
   })
+  
+  # Kasus bulan ini vs bulan lalu (satu titik = satu bulan)
+  output$plot_kor_lag <- renderPlotly({
+    d <- d2(); req(nrow(d) >= 6)
+    p <- tibble(tanggal = tail(d$tanggal, -1), lalu = head(d$kasus, -1), kini = tail(d$kasus, -1)) |>
+      mutate(teks = paste0(NAMA_BULAN[month(tanggal)], " ", year(tanggal), ": ", fmt(kini),
+                           " kasus (bulan lalu ", fmt(lalu), ")"))
+    fit <- lm(kini ~ lalu, data = p)
+    gr <- tibble(lalu = range(p$lalu))
+    gr$kini <- as.numeric(predict(fit, newdata = gr))
+    batas <- range(c(p$lalu, p$kini))
+    plot_ly() |>
+      add_lines(x = batas, y = batas, line = list(color = "#9CA3AF", dash = "dash", width = 1),
+                hoverinfo = "skip", showlegend = FALSE) |>
+      add_markers(data = p, x = ~lalu, y = ~kini, marker = list(color = "#00529B", size = 7, opacity = 0.7),
+                  text = ~teks, hoverinfo = "text", showlegend = FALSE) |>
+      add_lines(data = gr, x = ~lalu, y = ~kini, line = list(color = "#FF7A00", width = 2.5),
+                hoverinfo = "skip", showlegend = FALSE) |>
+      tema_plot() |>
+      layout(xaxis = list(title = "Kasus bulan lalu"), yaxis = list(title = "Kasus bulan ini"))
+  })
+  
+  # Kasus dari waktu ke waktu dengan garis kecenderungan lurus
+  output$plot_kor_waktu <- renderPlotly({
+    d <- d2(); req(nrow(d) >= 6)
+    fit <- lm(kasus ~ as.numeric(tanggal), data = d)
+    d$tren <- as.numeric(fitted(fit))
+    plot_ly(d, x = ~tanggal, y = ~kasus, type = "scatter", mode = "lines",
+            line = list(color = "#00529B", width = 2), showlegend = FALSE,
+            hovertemplate = "%{x|%b %Y}: %{y:,.0f} kasus<extra></extra>") |>
+      add_lines(y = ~tren, line = list(color = "#FF7A00", dash = "dash", width = 2.5),
+                hoverinfo = "skip", showlegend = FALSE) |>
+      tema_plot() |>
+      layout(xaxis = list(title = ""), yaxis = list(title = "Kasus per bulan"))
+  })
+  
   output$kor <- renderTable({
     aman({
       x <- d2()$kasus
