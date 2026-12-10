@@ -553,7 +553,7 @@ ui <- page_navbar(
                 ),
                 
                 div(style = "padding:1rem 0; border-bottom:1px solid var(--garis);",
-                    h5(style = "margin-bottom:.8rem;", "Dosen Pengembang"),
+                    h5(style = "margin-bottom:.8rem;", "Dosen Pengampu"),
                     p(style = "margin-bottom:0;", strong("Dr. Muh. Asriadi AM, M.Pd."))
                 ),
                 

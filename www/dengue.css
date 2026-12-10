@@ -165,6 +165,7 @@ table.table { font-size: .84rem; }
 .catatan-kotak { background: #F5F6F8; border-radius: 10px; padding: .8rem 1rem; font-size: .76rem; color: var(--teks-redup); }
 .panel .grid-3 { margin-top: .6rem; }
 .panduan-grid .catatan-kotak { font-size: .78rem; }
+.sidebar .control-label { display: block; width: 100%; }
 
 @media (max-width: 992px) {
   .stat-grid, .stat-grid.tiga, .grid-2, .grid-3, .hero { grid-template-columns: 1fr; }
