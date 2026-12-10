@@ -2,6 +2,7 @@ library(shiny)
 library(bslib)
 library(plotly)
 library(DT)
+library(leaflet)
 
 for (f in c("db", "descriptive", "distribution", "correlation", "hypothesis",
             "forecast", "kewaspadaan", "penjelasan", "ekspor"))
@@ -256,6 +257,71 @@ ui <- page_navbar(
                 kartu_ikon("list-check", "biru", "Apa yang perlu dilakukan?",
                            "Daftar tindakan beserta waktunya, lengkap dengan alasan dari data.")
             ),
+            
+            # --- Bagian Peta Pantauan & Titik Kasus DBD ---
+            div(
+              class = "card",
+              style = "background: #ffffff; border-radius: 14px; padding: 20px; margin-top: 20px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06);",
+              
+              # Header Peta
+              div(
+                style = "display: flex; align-items: center; gap: 10px; margin-bottom: 4px; flex-wrap: wrap;",
+                h3("Peta Pantauan & Titik Kasus DBD (Indonesia)", style = "margin: 0; font-weight: 700; color: #1e293b;"),
+                span("● Data Historis Terkini", style = "background: #dcfce7; color: #15803d; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px;")
+              ),
+              p("Distribusi titik kasus, klaster kerawanan, dan laporan terkini dari fasilitas kesehatan di seluruh Indonesia", style = "color: #64748b; margin-bottom: 16px;"),
+              
+              # Layout 2 Kolom: Peta Kiri (8) + Panel Metrik Kanan (4)
+              fluidRow(
+                column(
+                  width = 8,
+                  leafletOutput("peta_dbd_beranda", height = "380px")
+                ),
+                column(
+                  width = 4,
+                  div(
+                    style = "background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; height: 380px; display: flex; flex-direction: column; justify-content: space-between;",
+                    div(
+                      h4("Sistem Pantauan & Metrik", style = "margin-top: 0; font-weight: 700; font-size: 16px; color: #0f172a;"),
+                      
+                      div(
+                        style = "margin-bottom: 12px;",
+                        span("Total Titik Terpantau", style = "font-size: 12px; color: #64748b; display: block;"),
+                        textOutput("total_titik_dbd", inline = TRUE) |> tagAppendAttributes(style = "font-size: 22px; font-weight: 700; color: #0f172a;")
+                      ),
+                      
+                      div(
+                        style = "margin-bottom: 12px;",
+                        span("Klaster Aktif Terbanyak", style = "font-size: 12px; color: #64748b; display: block;"),
+                        textOutput("klaster_terbanyak_dbd", inline = TRUE) |> tagAppendAttributes(style = "font-size: 13px; font-weight: 700; color: #1e293b;")
+                      ),
+                      
+                      div(
+                        style = "margin-bottom: 14px;",
+                        span("● Status Sistem: Pemantauan Aktif", style = "background: #dcfce7; color: #15803d; font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 6px;")
+                      ),
+                      
+                      selectInput(
+                        "filter_prov_peta",
+                        "Pilih Provinsi:",
+                        choices = c("Semua Provinsi", "Jawa Barat", "DKI Jakarta", "Jawa Timur", "Sumatera Utara", "Kalimantan Timur", "Sulawesi Selatan", "Bali"),
+                        selected = "Semua Provinsi",
+                        width = "100%"
+                      ),
+                      
+                      radioButtons(
+                        "filter_hari_peta",
+                        "Rentang Waktu:",
+                        choices = c("1 Bulan Terakhir" = 1, "3 Bulan Terakhir" = 3),
+                        selected = 1,
+                        inline = TRUE
+                      )
+                    )
+                  )
+                )
+              )
+            )
+            ,
             div(class = "panel", style = "margin-top:1rem",
                 div(class = "panel-judul", icon("circle-info"), " Catatan penting"),
                 div(class = "grid-3",
@@ -584,6 +650,142 @@ server <- function(input, output, session) {
   output$lbl_thn2 <- renderText(paste(input$thn2[1], "–", input$thn2[2]))
   output$lbl_h    <- renderText(paste(input$h, "bulan"))
   output$tag_h    <- renderText(paste(input$h, "bln"))
+  
+    # Referensi koordinat titik tengah 38 provinsi Indonesia
+    koordinat_prov <- tibble::tibble(
+      provinsi = c(
+        "Aceh", "Sumatera Utara", "Sumatera Barat", "Riau", "Jambi",
+        "Sumatera Selatan", "Bengkulu", "Lampung", "Kepulauan Bangka Belitung", "Kepulauan Riau",
+        "DKI Jakarta", "Jawa Barat", "Jawa Tengah", "DI Yogyakarta", "Jawa Timur", "Banten",
+        "Bali", "Nusa Tenggara Barat", "Nusa Tenggara Timur",
+        "Kalimantan Barat", "Kalimantan Tengah", "Kalimantan Selatan", "Kalimantan Timur", "Kalimantan Utara",
+        "Sulawesi Utara", "Sulawesi Tengah", "Sulawesi Selatan", "Sulawesi Tenggara", "Gorontalo", "Sulawesi Barat",
+        "Maluku", "Maluku Utara",
+        "Papua", "Papua Barat", "Papua Selatan", "Papua Tengah", "Papua Pegunungan", "Papua Barat Daya"
+      ),
+      lat = c(
+        4.6951, 2.1154, -0.7399, 0.2933, -1.6101,
+        -3.3194, -3.7928, -4.5586, -2.7411, 3.9457,
+        -6.2088, -6.9175, -7.1510, -7.7956, -7.5361, -6.4058,
+        -8.4095, -8.6529, -8.6574,
+        -0.2788, -1.6815, -3.0926, 0.5387, 3.0731,
+        0.6247, -1.4300, -3.6688, -4.1449, 0.6999, -2.8441,
+        -3.2385, 1.5709,
+        -4.2699, -1.3361, -7.7523, -3.9985, -4.3422, -1.2756
+      ),
+      lng = c(
+        96.7494, 99.5451, 100.8000, 101.7068, 103.6131,
+        104.9145, 102.2608, 105.4068, 106.4406, 108.1429,
+        106.8456, 107.6191, 110.1403, 110.3695, 112.2384, 106.0640,
+        115.1889, 117.3616, 121.0794,
+        111.4753, 113.3824, 115.2838, 116.4194, 116.0414,
+        123.9750, 121.4456, 119.9741, 122.1746, 122.4467, 119.2321,
+        130.1453, 127.8088,
+        138.0804, 133.1747, 139.6716, 136.3534, 139.0694, 131.6634
+      )
+    )
+    
+    # Gabungkan data kasus_prov dari dbd.sqlite dengan koordinat provinsi
+    data_titik_dbd <- reactive({
+      n_bulan <- as.integer(input$filter_hari_peta %||% 1)
+      
+      df <- kasus_prov |>
+        dplyr::arrange(provinsi, tanggal) |>
+        dplyr::group_by(provinsi) |>
+        dplyr::summarise(
+          kasus_terkini = sum(tail(kasus, n_bulan), na.rm = TRUE),
+          tanggal_akhir = max(tanggal, na.rm = TRUE),
+          .groups = "drop"
+        ) |>
+        dplyr::left_join(koordinat_prov, by = "provinsi") |>
+        dplyr::filter(!is.na(lat), !is.na(lng), kasus_terkini > 0)
+      
+      # Hitung ambang kuantil untuk kategori status kerawanan
+      q75 <- quantile(df$kasus_terkini, 0.75, na.rm = TRUE)
+      q40 <- quantile(df$kasus_terkini, 0.40, na.rm = TRUE)
+      
+      df <- df |>
+        dplyr::mutate(
+          status = dplyr::case_when(
+            kasus_terkini >= q75 ~ "Klaster Hotspot (KLB)",
+            kasus_terkini >= q40 ~ "Titik Kasus Baru",
+            TRUE                 ~ "Kerawanan Sedang"
+          )
+        )
+      
+      if (!is.null(input$filter_prov_peta) && input$filter_prov_peta != "Semua Provinsi") {
+        df <- df |> dplyr::filter(provinsi == input$filter_prov_peta)
+      }
+      
+      df
+    })
+    
+    # Sinkronkan pilihan dropdown provinsi dengan isi prov_ref dari dbd.sqlite
+    observe({
+      updateSelectInput(
+        session,
+        "filter_prov_peta",
+        choices = c("Semua Provinsi", sort(unique(prov_ref$provinsi))),
+        selected = "Semua Provinsi"
+      )
+    })
+    
+    output$total_titik_dbd <- renderText({
+      df <- data_titik_dbd()
+      paste0(format(sum(df$kasus_terkini, na.rm = TRUE), big.mark = ","), " Kasus")
+    })
+    
+    output$klaster_terbanyak_dbd <- renderText({
+      df <- data_titik_dbd() |> dplyr::arrange(dplyr::desc(kasus_terkini))
+      top3 <- head(df$provinsi, 3)
+      if (length(top3) == 0) return("-")
+      paste(top3, collapse = ", ")
+    })
+    
+    output$peta_dbd_beranda <- renderLeaflet({
+      df <- data_titik_dbd()
+      
+      warna_titik <- dplyr::case_when(
+        df$status == "Klaster Hotspot (KLB)" ~ "#ef4444",
+        df$status == "Titik Kasus Baru"      ~ "#f97316",
+        TRUE                                 ~ "#eab308"
+      )
+      
+      m <- leaflet(df) |>
+        addTiles() |>
+        addCircleMarkers(
+          lng = ~lng,
+          lat = ~lat,
+          radius = ~pmax(6, pmin(22, sqrt(kasus_terkini) * 0.45)),
+          color = warna_titik,
+          fillColor = warna_titik,
+          fillOpacity = 0.7,
+          stroke = TRUE,
+          weight = 2,
+          popup = ~paste0(
+            "<strong>", provinsi, "</strong><br>",
+            "Status: ", status, "<br>",
+            "Total Kasus (", input$filter_hari_peta, " bln terakhir): <b>",
+            format(kasus_terkini, big.mark = ","), "</b><br>",
+            "<small>Data terakhir: ", tanggal_akhir, "</small>"
+          )
+        ) |>
+        addLegend(
+          position = "bottomleft",
+          colors = c("#ef4444", "#f97316", "#eab308"),
+          labels = c("Klaster Hotspot (Tinggi)", "Kasus Menengah", "Kerawanan Rendah-Sedang"),
+          opacity = 0.85
+        )
+      
+      # Auto-zoom ke provinsi terpilih atau tampilkan seluruh Indonesia
+      if (!is.null(input$filter_prov_peta) && input$filter_prov_peta != "Semua Provinsi" && nrow(df) == 1) {
+        m <- m |> setView(lng = df$lng[1], lat = df$lat[1], zoom = 7)
+      } else {
+        m <- m |> fitBounds(lng1 = 95.0, lat1 = -11.0, lng2 = 141.0, lat2 = 6.0)
+      }
+      
+      m
+    })
   
   # =============== Beranda ===============
   output$hero_ringkasan <- renderUI({
